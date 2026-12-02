@@ -16,6 +16,10 @@ from transcription_bot.handlers.utils import (
     notify_error,
 )
 from transcription_bot.settings import Settings
+from transcription_bot.transcribers.replicate.elevenlabs import (
+    ScribeParamsWithoutUrl,
+    ScribeTranscriber,
+)
 from transcription_bot.transcribers.replicate.thomasmol import (
     ThomasmolParamsWithoutUrl,
     ThomasmolTranscriber,
@@ -72,33 +76,39 @@ async def _get_transcript(
     return result
 
 
-def _prepare_api_and_transcriber() -> tuple[FileApi, BaseTranscriber]:
-    api = FileApi()
-    transcriber: BaseTranscriber = ThomasmolTranscriber(
+def _prepare_transcriber(duration_s: float) -> BaseTranscriber:
+    """Pick a transcriber that can handle the file's duration."""
+    if duration_s > Settings.LONG_AUDIO_THRESHOLD_S:
+        return ScribeTranscriber(
+            Settings.SCRIBE_MODEL_VERSION,
+            ScribeParamsWithoutUrl(),
+        )
+
+    return ThomasmolTranscriber(
         Settings.MODEL_VERSION,
         ThomasmolParamsWithoutUrl(),
     )
-    return api, transcriber
 
 
 async def _download(
     message: Message, reply_msg: Message, api: FileApi
-) -> tuple[str, str]:
+) -> tuple[str, str, float]:
     """
     Download the file attached to the message.
 
-    Returns tuple of [URL of the uploaded file, Path.stem of the downloaded file]
+    Returns tuple of [URL of the uploaded file, Path.stem of the downloaded file,
+    duration in seconds].
     """
     try:
         handler = DownloadHandler(message, reply_msg, api)
-        url, filename = await handler.download()
+        url, filename, duration_s = await handler.download()
 
     except Exception as e:
         # The upload may have succeeded before a later step failed.
         await api.cleanup()
         await notify_error(message, "Encountered error:", e)
         raise StopPropagation from e
-    return url, filename
+    return url, filename, duration_s
 
 
 async def main_handler(message: Message) -> None:
@@ -115,10 +125,13 @@ async def main_handler(message: Message) -> None:
 
     reply_msg = cast("Message", await message.reply("Processing...", silent=True))
 
-    api, transcriber = _prepare_api_and_transcriber()
-
-    url, filename = await _download(message, reply_msg, api)
+    api = FileApi()
+    url, filename, duration_s = await _download(message, reply_msg, api)
     _logger.info("Filename from user: %s", filename)
+
+    transcriber = _prepare_transcriber(duration_s)
+    if duration_s > Settings.LONG_AUDIO_THRESHOLD_S:
+        _logger.info("Using long-audio transcriber for %ss of audio", round(duration_s))
 
     # Generate transcript
     start = time.time()
