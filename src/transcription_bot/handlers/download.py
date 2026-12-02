@@ -109,19 +109,20 @@ class DownloadHandler:
         await self.reply_msg.edit(orig_reply_txt + "\nUpload complete.")
         return url
 
-    async def download(self) -> tuple[str, str]:
+    async def download(self) -> tuple[str, str, float]:
         """
         Start downloading content from a message, then upload it for transcription.
 
-        Returns tuple of [URL of the uploaded file, Path.stem of the downloaded file.].
+        Returns tuple of [URL of the uploaded file, Path.stem of the downloaded file,
+        duration in seconds].
 
         Keeps the user informed of progress.
 
         Raises NoMediaFileError if there was no media in the message, or DownloadFailedError if download was unsuccessful.
         """
         with tempfile.TemporaryDirectory() as temp_dir:
-            dl_path = await self._download_file(Path(temp_dir))
-            return (await self._upload_file(dl_path), dl_path.stem)
+            dl_path, duration_s = await self._download_file(Path(temp_dir))
+            return (await self._upload_file(dl_path), dl_path.stem, duration_s)
 
     def _on_download_update(
         self,
@@ -146,7 +147,7 @@ class DownloadHandler:
 
         return _handler
 
-    async def _download_file(self, dl_dir: Path) -> Path:
+    async def _download_file(self, dl_dir: Path) -> tuple[Path, float]:
         """Download file from the message, keeping the user updated. Also notifies me."""
         message = self.message
 
@@ -193,4 +194,4 @@ class DownloadHandler:
                 silent=True,
             )
 
-        return dl_path
+        return dl_path, duration_s

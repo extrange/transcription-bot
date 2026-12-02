@@ -32,6 +32,21 @@ class _Settings(BaseSettings):
             "hash for reproducible results."
         ),
     )
+    LONG_AUDIO_THRESHOLD_S: int = Field(
+        default=3600,
+        description=(
+            "Use the long-audio transcriber for files longer than this many "
+            "seconds. The default Whisper model cannot normalize audio much "
+            "longer than two hours before its worker runs out of disk."
+        ),
+    )
+    SCRIBE_MODEL_VERSION: str = Field(
+        default="latest",
+        description=(
+            "Replicate model version for elevenlabs/scribe-v2, used for long "
+            "audio. Use 'latest' or pin a version hash."
+        ),
+    )
     OPENAI_BASE_URL: str = "https://api.openai.com/v1"
     OPENAI_MODEL_NAME: str = "gpt-4o-mini"
     TZ: str = "Asia/Singapore"

@@ -33,9 +33,11 @@ Only these variables are required:
 - `REPLICATE_API_TOKEN` — read directly by the Replicate SDK, not by `Settings`
 - `OPENAI_API_KEY` — OpenAI-compatible API key
 
-Everything else (`SESSION_FILE`, `MODEL_VERSION`, `OPENAI_BASE_URL`, `OPENAI_MODEL_NAME`, `TZ`, and `LOG_LEVEL`) has a sane default in [`settings.py`](src/transcription_bot/settings.py) and only needs to be set in `.env` when the default does not fit. Keep real values in `.env` (ignored by git), not in `compose.yml`.
+Everything else (`SESSION_FILE`, `MODEL_VERSION`, `LONG_AUDIO_THRESHOLD_S`, `SCRIBE_MODEL_VERSION`, `OPENAI_BASE_URL`, `OPENAI_MODEL_NAME`, `TZ`, and `LOG_LEVEL`) has a sane default in [`settings.py`](src/transcription_bot/settings.py) and only needs to be set in `.env` when the default does not fit. Keep real values in `.env` (ignored by git), not in `compose.yml`.
 
 Audio is uploaded to Replicate's Files API for transcription and deleted once the prediction finishes. Files larger than Replicate's ~100 MiB upload limit are re-encoded to 16 kHz mono Opus first; if the re-encoded audio still does not fit, the bot asks the user to send a shorter file.
+
+Files longer than `LONG_AUDIO_THRESHOLD_S` (one hour by default) are sent to `elevenlabs/scribe-v2`, which supports long recordings and diarizes the whole file at once. Shorter files continue to use `thomasmol/whisper-diarization`. This avoids the Whisper model's worker running out of temporary disk while normalizing multi-hour audio to WAV.
 
 Pull and run the image published by CI. Compose loads `.env` automatically:
 
