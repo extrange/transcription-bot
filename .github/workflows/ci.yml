@@ -28,7 +28,7 @@ jobs:
           fetch-depth: 0
 
       - name: Secret scanning
-        uses: trufflesecurity/trufflehog@e32e7455a7cade3bf7e5d8497476e8598553ebea # main
+        uses: trufflesecurity/trufflehog@122c692c254920eb381692f0f321409fd82f47c2 # main
         with:
           extra_args: --only-verified
 
