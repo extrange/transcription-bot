@@ -58,7 +58,10 @@ async def notify_error(
 
     sender = cast("User", await message.get_sender())
 
-    _logger.error(err_msg)
+    if exc is None:
+        _logger.error(err_msg)
+    else:
+        _logger.error("%s: %s", err_msg, exc)
 
     if is_other_user(message):
         # Notify me

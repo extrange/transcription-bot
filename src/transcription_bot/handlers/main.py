@@ -32,6 +32,8 @@ from .utils import notify_me, on_update
 
 _logger = logging.getLogger(__name__)
 
+_MAX_TRANSCRIPTION_ATTEMPTS = 3
+
 
 async def _log_progress(
     progress: str, reply_msg: Message, limit_lines: int = 3
@@ -49,31 +51,57 @@ async def _get_transcript(
     """
     Transcribe and diarize an audio file that was uploaded to file storage.
 
+    A failed prediction is retried, up to `_MAX_TRANSCRIPTION_ATTEMPTS` total
+    attempts, before giving up.
+
     Returns the transcript.
 
     Raises `StopPropagation` if job result is `canceled`.
     """
-    pred_id = await transcriber.send_job(
-        url,
-        log_cb=partial(_log_progress, reply_msg=reply_msg),
-    )
-    cancel_msg = cast(
-        "Message",
-        await reply_msg.reply(
-            "Transcribing...", buttons=[Button.inline("Cancel", pred_id)]
-        ),
-    )
-    result, status = await transcriber.get_result()
+    for attempt in range(1, _MAX_TRANSCRIPTION_ATTEMPTS + 1):
+        pred_id = await transcriber.send_job(
+            url,
+            log_cb=partial(_log_progress, reply_msg=reply_msg),
+        )
+        cancel_msg = cast(
+            "Message",
+            await reply_msg.reply(
+                "Transcribing...", buttons=[Button.inline("Cancel", pred_id)]
+            ),
+        )
+        try:
+            result, status = await transcriber.get_result()
+        finally:
+            await cancel_msg.delete()
 
-    await cancel_msg.delete()
-    if not result:
+        if result:
+            return result
+
         if status == "canceled":
             await reply_msg.edit("Cancelled transcription.")
             raise StopPropagation
-        msg = f"{status=}"
+
+        error = transcriber.prediction_error
+        if attempt < _MAX_TRANSCRIPTION_ATTEMPTS:
+            _logger.warning(
+                "Transcription attempt %s/%s failed: status=%s, error=%s. Retrying.",
+                attempt,
+                _MAX_TRANSCRIPTION_ATTEMPTS,
+                status,
+                error,
+            )
+            await on_update(
+                reply_msg,
+                f"Transcription attempt {attempt}/{_MAX_TRANSCRIPTION_ATTEMPTS} "
+                f"failed ({status}). Retrying...",
+            )
+            continue
+
+        msg = f"status={status!r}, error={error!r}"
         raise TranscriptionFailedError(msg)
 
-    return result
+    msg = "Transcription failed without a result"
+    raise TranscriptionFailedError(msg)
 
 
 def _prepare_transcriber(duration_s: float) -> BaseTranscriber:

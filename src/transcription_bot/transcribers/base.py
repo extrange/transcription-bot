@@ -10,6 +10,11 @@ if TYPE_CHECKING:
 class BaseTranscriber(ABC):
     """Base class for classes implementing external audio transcription."""
 
+    @property
+    def prediction_error(self) -> str | None:
+        """Return the latest prediction's upstream error, if any."""
+        return None
+
     @staticmethod
     @abstractmethod
     async def cancel(pred_id: str) -> None:

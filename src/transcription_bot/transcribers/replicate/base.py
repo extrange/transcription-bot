@@ -72,10 +72,16 @@ class ReplicateTranscriberBase(BaseTranscriber):
         )
         return model.versions.get(self.model_version)
 
-    def _is_prediction_running(self) -> bool:
+    @property
+    def prediction_error(self) -> str | None:
+        """Return the error from the latest prediction, if any."""
         if not self.prediction:
-            return False
-        return self.prediction.status in ("starting", "processing")
+            return None
+        return self.prediction.error
+
+    @staticmethod
+    def _is_prediction_running(prediction: Prediction) -> bool:
+        return prediction.status in ("starting", "processing")
 
     async def _update_progress(
         self,
@@ -85,7 +91,7 @@ class ReplicateTranscriberBase(BaseTranscriber):
     ) -> None:
         self.tasks = set()
 
-        while self._is_prediction_running():
+        while self._is_prediction_running(prediction):
             logs = prediction.logs
             _logger.info("Prediciton logs: %s", logs)
             task = asyncio.create_task(
@@ -127,12 +133,23 @@ class ReplicateTranscriberBase(BaseTranscriber):
 
         _logger.info("Prediction metrics: %s", self.prediction.metrics)
 
+        status = self.prediction.status
+        if status == "failed":
+            details = (
+                self.prediction.error
+                or self.prediction.logs
+                or "No error details available"
+            )
+            _logger.error("Prediction %s failed: %s", self.prediction.id, details)
+        elif status == "canceled":
+            _logger.info("Prediction %s was canceled", self.prediction.id)
+
         processed_output = (
             self._process_output(self.prediction.output)
             if self.prediction.output
             else None
         )
-        return (processed_output, self.prediction.status)
+        return (processed_output, status)
 
     async def send_job(
         self,
